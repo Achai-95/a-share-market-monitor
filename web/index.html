@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A股市场与行业数据面板</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --border: #e5eaf1;
+      --text: #0f172a;
+      --sub: #475569;
+      --muted: #64748b;
+      --up: #dc2626;
+      --dn: #059669;
+      --blue: #0284c7;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1320px; margin: 0 auto; padding: 16px 22px 56px; }
+
+    /* 顶栏 */
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px; margin-bottom: 14px;
+    }
+    .brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .brand h1 { font-size: 19px; font-weight: 800; letter-spacing: -0.3px; }
+    .brand-date { font-size: 12px; color: var(--muted); }
+
+    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .seg {
+      display: inline-flex; background: #e2e8f0; padding: 2px; border-radius: 8px; gap: 2px;
+    }
+    .seg button {
+      border: none; background: transparent; color: #475569;
+      padding: 4px 11px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .seg button.active { background: #0f172a; color: #fff; }
+    .link-btn {
+      border: none; background: transparent; color: var(--muted); font-size: 12px;
+      cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+    }
+    .link-btn:hover { color: var(--text); }
+    .link-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px 16px;
+    }
+    .sec-title {
+      display: flex; justify-content: space-between; align-items: baseline;
+      margin: 18px 0 8px; gap: 8px; flex-wrap: wrap;
+    }
+    .sec-title h2 { font-size: 15px; font-weight: 800; color: var(--text); }
+    .sec-title span { font-size: 12px; color: var(--muted); }
+
+    .up { color: var(--up); font-weight: 600; }
+    .dn { color: var(--dn); font-weight: 600; }
+    .mono { font-variant-numeric: tabular-nums; }
+
+    .pill {
+      display: inline-block; padding: 1px 6px; border-radius: 5px;
+      font-size: 11px; font-weight: 600; background: #f1f5f9; color: #334155;
+    }
+    .pill-up { background: #fee2e2; color: #b91c1c; }
+    .pill-dn { background: #d1fae5; color: #047857; }
+
+    /* 1. 顶部 6 项市场指标卡片（可点击叠加到下方折线图） */
+    .kpi-strip {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 10px;
+    }
+    @media (max-width: 1100px) { .kpi-strip { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 600px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+      cursor: pointer; transition: border-color 0.12s, box-shadow 0.12s, opacity 0.12s;
+      position: relative; overflow: hidden; user-select: none;
+    }
+    .kpi:hover { border-color: #94a3b8; }
+    .kpi.on { border-color: #cbd5e1; box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
+    .kpi:not(.on) { opacity: 0.72; }
+    .kpi-bar {
+      position: absolute; top: 0; left: 0; right: 0; height: 3px; opacity: 0; transition: opacity 0.12s;
+    }
+    .kpi.on .kpi-bar { opacity: 1; }
+    .kpi-name { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+    .kpi-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+    .kpi-val { font-size: 22px; font-weight: 800; letter-spacing: -0.4px; line-height: 1.15; }
+    .kpi-sub { font-size: 11px; color: var(--muted); }
+
+    /* 2. 6 大宽基直观客观卡片（无黑盒分数） */
+    .idx-strip {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 9px;
+    }
+    @media (max-width: 1080px) { .idx-strip { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 600px) { .idx-strip { grid-template-columns: repeat(2, 1fr); } }
+
+    .idx-mini {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; cursor: pointer; transition: border-color 0.12s;
+    }
+    .idx-mini:hover { border-color: #94a3b8; }
+    .idx-mini.active { border-color: #0f172a; background: #fafcff; }
+    .im-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 700; }
+    .im-mid { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 5px; font-size: 12px; color: var(--sub); }
+    .im-pos-wrap { margin: 2px 0 5px; }
+    .im-pos-lbl { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+    .im-pos-track { width: 100%; height: 4px; background: #e2e8f0; border-radius: 2px; position: relative; }
+    .im-pos-fill { height: 100%; border-radius: 2px; background: #475569; }
+    .im-bot { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+
+    /* 通用工具栏 & 图表 */
+    .toolbar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; margin-bottom: 10px;
+    }
+    .tabs { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .tab {
+      padding: 4px 10px; border-radius: 7px; font-size: 12px;
+      border: 1px solid var(--border); background: #fff; cursor: pointer; color: var(--sub);
+    }
+    .tab.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .select-box {
+      padding: 4px 9px; border-radius: 7px; border: 1px solid #cbd5e1;
+      background: #fff; font-size: 12.5px; color: var(--text);
+    }
+    .checks { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; color: var(--sub); flex-wrap: wrap; }
+    .checks label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; user-select: none; }
+
+    .fact-bar {
+      display: flex; flex-wrap: wrap; gap: 16px; align-items: center;
+      background: #f8fafc; border: 1px solid #eef2f6; border-radius: 8px;
+      padding: 6px 12px; margin-bottom: 8px; font-size: 12px; color: var(--sub);
+    }
+    .fact-bar strong { color: var(--text); }
+
+    .chart-box-sm { width: 100%; height: 320px; }
+    .chart-box { width: 100%; height: 380px; }
+    .quad-chart { width: 100%; height: 430px; }
+
+    /* 时间轴拖动栏 */
+    .timeline-bar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: #f8fafc; border: 1px solid #eef2f6; border-radius: 9px;
+      padding: 8px 12px; margin-bottom: 8px;
+    }
+    .play-btn {
+      border: 1px solid #cbd5e1; background: #fff; color: var(--text);
+      padding: 4px 10px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      cursor: pointer; min-width: 68px;
+    }
+    .play-btn:hover { background: #f1f5f9; }
+    .step-btn {
+      border: 1px solid #cbd5e1; background: #fff; color: var(--sub);
+      padding: 3px 8px; border-radius: 6px; font-size: 11px; cursor: pointer;
+    }
+    .step-btn:hover { background: #f1f5f9; color: var(--text); }
+    .slider-wrap { flex: 1; min-width: 180px; display: flex; align-items: center; gap: 10px; }
+    .slider-wrap input[type="range"] { flex: 1; accent-color: #0f172a; cursor: pointer; }
+    .tl-date { font-size: 13px; font-weight: 800; color: var(--text); min-width: 92px; text-align: center; }
+    .tl-idx { font-size: 11px; color: var(--muted); min-width: 56px; text-align: right; }
+
+    .pin-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      font-size: 12px; color: var(--muted); margin-bottom: 6px; min-height: 22px;
+    }
+    .pin-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: #f1f5f9; color: var(--text); border-radius: 6px;
+      padding: 2px 8px; font-size: 11.5px; font-weight: 600;
+    }
+    .pin-chip button {
+      border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 11px;
+    }
+    .pin-chip button:hover { color: var(--text); }
+
+    /* 折叠表 */
+    .fold {
+      margin-top: 10px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    }
+    .fold summary {
+      list-style: none; padding: 9px 14px; font-size: 12.5px; font-weight: 600; color: var(--sub);
+      cursor: pointer; display: flex; justify-content: space-between; user-select: none;
+    }
+    .fold summary::-webkit-details-marker { display: none; }
+    .fold summary:hover { background: #f8fafc; color: var(--text); }
+    .fold[open] summary { border-bottom: 1px solid #eef2f6; }
+    .fold-body { padding: 12px 14px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 8px 8px; text-align: left; border-bottom: 1px solid #eef2f6; }
+    th {
+      color: var(--muted); font-weight: 600; font-size: 11.5px; background: #f8fafc;
+      cursor: pointer; user-select: none;
+    }
+    th:hover { color: var(--text); }
+    tr.row-click { cursor: pointer; }
+    tr.row-click:hover { background: #f8fafc; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <!-- 顶栏 -->
+  <div class="topbar">
+    <div class="brand">
+      <h1>A 股市场与行业数据面板</h1>
+      <span class="brand-date" id="dateInfo">加载中...</span>
+    </div>
+    <div class="top-actions">
+      <div class="seg">
+        <button class="active" id="freqWeekly" onclick="switchFreq('weekly')">周频（周五冻结）</button>
+        <button id="freqDaily" onclick="switchFreq('daily')">日频</button>
+      </div>
+      <button class="link-btn" id="btnRefresh" onclick="loadData(true)">重算</button>
+      <button class="link-btn" id="btnSync" onclick="triggerSync()">更新数据</button>
+    </div>
+  </div>
+
+  <!-- 1. 全市场 6 项核心指标 + 指标与基础指数同图对比 -->
+  <div class="kpi-strip" id="kpiStrip"></div>
+
+  <div class="card">
+    <div class="toolbar">
+      <div class="tabs" id="mWinTabs">
+        <button class="tab" onclick="switchMetricWin('1m', this)">1月</button>
+        <button class="tab active" onclick="switchMetricWin('3m', this)">3月</button>
+        <button class="tab" onclick="switchMetricWin('6m', this)">6月</button>
+        <button class="tab" onclick="switchMetricWin('1y', this)">1年</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <span style="font-size:12px;color:var(--muted);">点击上方指标卡片可叠加/隐藏折线</span>
+        <div class="checks">
+          <label><input type="checkbox" id="chkAmtBar" onchange="renderMetricChart()"> 叠加全A成交额</label>
+        </div>
+        <select id="benchSelect" class="select-box" onchange="renderMetricChart()">
+          <option value="000300.SH">基准：沪深300</option>
+          <option value="000001.SH">基准：上证指数</option>
+          <option value="000905.SH">基准：中证500</option>
+          <option value="000852.SH">基准：中证1000</option>
+          <option value="399006.SZ">基准：创业板指</option>
+          <option value="000688.SH">基准：科创50</option>
+        </select>
+      </div>
+    </div>
+    <div id="metricChart" class="chart-box-sm"></div>
+  </div>
+
+  <!-- 2. 6 大宽基直观客观速览（去掉黑盒分数） -->
+  <div class="sec-title">
+    <h2>主要宽基指数 · 客观位置与均线状态</h2>
+    <span>展示最新点位、PE-TTM、近1年价格区间位置（0%=1年最低，100%=1年最高）与均线/MACD · 点击切入下方价格图</span>
+  </div>
+  <div class="idx-strip" id="idxStrip"></div>
+
+  <!-- 3. 指数价格、均线与近 3 年历史分位带（默认极简，1月细粒度日频） -->
+  <div class="sec-title">
+    <h2 id="chartTitle">价格与近 3 年历史分位带</h2>
+    <span>绿带 = 近3年相对半年线 8%~28% 分位 ｜ 红带 = 76%~95% 分位</span>
+  </div>
+  <div class="card">
+    <div class="toolbar">
+      <div class="tabs" id="winTabs">
+        <button class="tab" onclick="switchWin('1m', this)">1月</button>
+        <button class="tab" onclick="switchWin('3m', this)">3月</button>
+        <button class="tab active" onclick="switchWin('6m', this)">6月</button>
+        <button class="tab" onclick="switchWin('1y', this)">1年</button>
+        <button class="tab" onclick="switchWin('3y', this)">3年</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div class="checks">
+          <label><input type="checkbox" id="chkMa5" onchange="renderBandChart()"> MA5</label>
+          <label><input type="checkbox" id="chkMa13" onchange="renderBandChart()"> MA13</label>
+          <label><input type="checkbox" id="chkMa60" onchange="renderBandChart()"> MA60</label>
+          <label><input type="checkbox" id="chkMid" onchange="renderBandChart()"> MA120中枢</label>
+        </div>
+        <select id="targetSelect" class="select-box" onchange="selectCode(this.value)"></select>
+      </div>
+    </div>
+    <div class="fact-bar mono" id="factBar">--</div>
+    <div id="mainChart" class="chart-box"></div>
+  </div>
+
+  <!-- 4. 31 行业位置与拥挤度动态分布（时间轴拖动 + 移动轨迹） -->
+  <div class="sec-title">
+    <h2>31 行业位置与拥挤度 · 动态演化</h2>
+    <span>横轴：估值与价格位置（0~100）｜ 纵轴：成交拥挤度（0~100）｜ 拖动时间轴查看板块移动，点击圆点可追踪轨迹</span>
+  </div>
+  <div class="card">
+    <div class="toolbar" style="margin-bottom:8px;">
+      <div class="tabs" id="motionRangeTabs">
+        <button class="tab" onclick="switchMotionRange('d22', this)">近1月(日)</button>
+        <button class="tab active" onclick="switchMotionRange('d65', this)">近3月(日)</button>
+        <button class="tab" onclick="switchMotionRange('d120', this)">近6月(日)</button>
+        <button class="tab" onclick="switchMotionRange('w52', this)">近1年(周)</button>
+        <button class="tab" onclick="switchMotionRange('w104', this)">近2年(周)</button>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="chkAllTrails" onchange="renderMotionChart()"> 显示全部轨迹</label>
+        <span style="font-size:11.5px;color:var(--muted);">红点=近期上涨 · 绿点=近期下跌</span>
+      </div>
+    </div>
+
+    <div class="timeline-bar mono">
+      <button class="play-btn" id="btnPlay" onclick="togglePlay()">▶ 播放</button>
+      <button class="step-btn" onclick="stepMotion(-1)">◀</button>
+      <div class="slider-wrap">
+        <input type="range" id="motionSlider" min="0" max="0" value="0" oninput="onSliderInput(this.value)" />
+      </div>
+      <button class="step-btn" onclick="stepMotion(1)">▶</button>
+      <span class="tl-date" id="motionDate">--</span>
+      <span class="tl-idx" id="motionCounter">--</span>
+    </div>
+
+    <div class="pin-bar" id="pinBar"></div>
+    <div id="quadChart" class="quad-chart"></div>
+  </div>
+
+  <!-- 折叠 31 行业纯数据表 -->
+  <details class="fold">
+    <summary>
+      <span>▸ 31 个行业完整客观数据表（点击表头可排序，点击行可切入上方价格图）</span>
+      <span style="font-size:11.5px;color:var(--muted);">展开 / 收起</span>
+    </summary>
+    <div class="fold-body">
+      <div class="toolbar" style="margin-bottom:8px;">
+        <div class="tabs">
+          <button class="tab active" id="fAll" onclick="setTableFilter('all')">全部 (31)</button>
+          <button class="tab" id="fMa5" onclick="setTableFilter('ma5')">收盘 &gt; MA5</button>
+          <button class="tab" id="fLowPos" onclick="setTableFilter('low')">估值位置 &lt; 35</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="mono">
+          <thead>
+            <tr>
+              <th onclick="sortTable('name')">行业 / 参考ETF</th>
+              <th onclick="sortTable('close')">指数 / 涨跌</th>
+              <th onclick="sortTable('pe')">PE / PB</th>
+              <th onclick="sortTable('v')">估值分位</th>
+              <th onclick="sortTable('q')">成交拥挤度</th>
+              <th onclick="sortTable('ma5')">MA5 / MA13</th>
+              <th>日 / 周 MACD</th>
+              <th>参考支撑 / 压力</th>
+            </tr>
+          </thead>
+          <tbody id="sectorTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+</div>
+
+<script>
+let DATA = null;
+let FREQ = "weekly";
+let SELECTED_CODE = "000300.SH";
+
+// 顶部指标对比图状态
+const METRIC_META = [
+  { key: "ma30_pct",       title: "MA30 线上占比",   color: "#0284c7" },
+  { key: "low20_pct",      title: "20日新低占比",    color: "#059669" },
+  { key: "activity",       title: "成交活跃度",      color: "#d97706" },
+  { key: "up_amount_pct",  title: "上涨成交占比",    color: "#e11d48" },
+  { key: "top5_crowding",  title: "前5%成交拥挤度",  color: "#7c3aed" },
+  { key: "limit_strength", title: "涨跌停强度",      color: "#0891b2" },
+];
+let ACTIVE_METRICS = new Set(["ma30_pct", "low20_pct"]);
+let METRIC_WIN = "3m";
+
+// 价格分位带图状态
+let WIN = "6m";
+
+// 行业动态时间轴状态
+let MOTION_RANGE = "d65";
+let MOTION_DATES = [];
+let MOTION_FRAMES = [];
+let MOTION_IDX = 0;
+let PLAY_TIMER = null;
+let PINNED_SECTORS = new Set(); // sector index (0..30)
+
+// 表格状态
+let TABLE_FILTER = "all";
+let SORT_KEY = "v";
+let SORT_ASC = true;
+
+let metricChart = null;
+let mainChart = null;
+let quadChart = null;
+
+function fmtDate(d) {
+  if (!d || d.length !== 8) return d || "--";
+  return `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`;
+}
+function fmtShortDate(d) {
+  if (!d || d.length !== 8) return d || "";
+  return `${d.slice(4,6)}-${d.slice(6,8)}`;
+}
+function fmtChg(v) {
+  if (v == null) return "--";
+  return `<span class="${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '+' : ''}${v}%</span>`;
+}
+function getView() {
+  if (FREQ === "weekly" && DATA.weekly_view) return DATA.weekly_view;
+  return {
+    overview: DATA.overview,
+    six_metrics: DATA.six_metrics,
+    indices: DATA.indices,
+    sectors: DATA.sectors,
+  };
+}
+function findObjIn(view, code) {
+  return (view.indices || []).find(x => x.ts_code === code)
+      || (view.sectors || []).find(x => x.ts_code === code)
+      || null;
+}
+
+const IS_STATIC = !["127.0.0.1", "localhost"].includes(window.location.hostname);
+
+async function loadData(refresh = false) {
+  const btn = document.getElementById("btnRefresh");
+  const btnSync = document.getElementById("btnSync");
+  if (IS_STATIC) {
+    if (btn) btn.style.display = "none";
+    if (btnSync) btnSync.style.display = "none";
+  } else if (btn) {
+    btn.disabled = true;
+  }
+  try {
+    const url = IS_STATIC
+      ? `./snapshot.json?v=${Math.floor(Date.now() / 60000)}`
+      : `/api/snapshot${refresh ? "?refresh=1" : ""}`;
+    const resp = await fetch(url);
+    DATA = await resp.json();
+    if (DATA.error) { alert(DATA.error); return; }
+    renderAll();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function triggerSync() {
+  const btn = document.getElementById("btnSync");
+  btn.disabled = true;
+  btn.textContent = "同步中...";
+  try {
+    const r = await fetch("/api/sync", { method: "POST" });
+    const res = await r.json();
+    if (!res.ok) { alert(res.msg); btn.disabled = false; btn.textContent = "更新数据"; return; }
+    const timer = setInterval(async () => {
+      const s = await (await fetch("/api/sync_status")).json();
+      btn.textContent = s.running ? "更新中..." : "更新数据";
+      if (!s.running) { clearInterval(timer); btn.disabled = false; await loadData(false); }
+    }, 2000);
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "更新数据";
+  }
+}
+
+function switchFreq(f) {
+  FREQ = f;
+  document.getElementById("freqWeekly").classList.toggle("active", f === "weekly");
+  document.getElementById("freqDaily").classList.toggle("active", f === "daily");
+  renderAll();
+}
+
+function renderAll() {
+  const v = getView();
+  const isW = FREQ === "weekly";
+  document.getElementById("dateInfo").textContent = isW
+    ? `周频冻结基准 ${fmtDate(DATA.weekly_view.freeze_date)}（有效至 ${fmtDate(DATA.weekly_view.valid_until)}）`
+    : `日频截至 ${fmtDate(DATA.latest_date)} 收盘`;
+
+  renderKpis(v);
+  renderMetricChart();
+  renderIndices(v);
+  buildSelect(v);
+  renderBandChart();
+  initMotionData(false);
+  renderTable(v);
+}
+
+/* =========================================================
+   1. 顶部 6 项市场指标卡片 + 多指标与基础指数同图折线对比
+   ========================================================= */
+function toggleMetric(key) {
+  if (ACTIVE_METRICS.has(key)) {
+    if (ACTIVE_METRICS.size > 1) ACTIVE_METRICS.delete(key);
+  } else {
+    ACTIVE_METRICS.add(key);
+  }
+  renderKpis(getView());
+  renderMetricChart();
+}
+
+function switchMetricWin(w, el) {
+  METRIC_WIN = w;
+  document.querySelectorAll("#mWinTabs .tab").forEach(b => b.classList.remove("active"));
+  if (el) el.classList.add("active");
+  renderMetricChart();
+}
+
+function renderKpis(v) {
+  const mMap = Object.fromEntries((v.six_metrics || []).map(x => [x.key, x]));
+  const mh = DATA.metrics_history || {};
+  const lastAmtYi = (mh.total_amount_yi && mh.total_amount_yi.length) ? mh.total_amount_yi[mh.total_amount_yi.length - 1] : null;
+
+  document.getElementById("kpiStrip").innerHTML = METRIC_META.map(meta => {
+    const m = mMap[meta.key] || {};
+    const on = ACTIVE_METRICS.has(meta.key);
+    let sub = `5日均 ${m.w1_avg ?? "--"}% · 20日均 ${m.m1_avg ?? "--"}%`;
+    if (meta.key === "activity" && lastAmtYi != null) {
+      sub = `全A成交 ${(lastAmtYi / 10000).toFixed(2)}万亿 · 5日均 ${m.w1_avg ?? "--"}%`;
+    }
+    return `
+      <div class="kpi mono ${on ? 'on' : ''}" onclick="toggleMetric('${meta.key}')">
+        <div class="kpi-bar" style="background:${meta.color}"></div>
+        <div class="kpi-name">
+          <span><span class="kpi-dot" style="background:${meta.color}"></span>${meta.title}</span>
+          <span>${m.y1_pct != null ? `1年分位 ${m.y1_pct}%` : ""}</span>
+        </div>
+        <div class="kpi-val">${m.value != null ? `${m.value}%` : "--"}</div>
+        <div class="kpi-sub">${sub}</div>
+      </div>`;
+  }).join("");
+}
+
+function renderMetricChart() {
+  const mh = DATA.metrics_history;
+  if (!mh || !mh.dates || !mh.dates.length) return;
+
+  // 若周频冻结日早于最新日，裁剪到冻结日
+  let endIdx = mh.dates.length;
+  if (FREQ === "weekly" && DATA.weekly_view && DATA.weekly_view.freeze_date) {
+    const fz = DATA.weekly_view.freeze_date;
+    while (endIdx > 0 && mh.dates[endIdx - 1] > fz) endIdx--;
+  }
+  const winDays = { "1m": 22, "3m": 65, "6m": 130, "1y": 260 }[METRIC_WIN] || 65;
+  const startIdx = Math.max(0, endIdx - winDays);
+  const rawDates = mh.dates.slice(startIdx, endIdx);
+  const xDates = rawDates.map(d => (METRIC_WIN === "1m" || METRIC_WIN === "3m") ? fmtShortDate(d) : fmtDate(d));
+
+  const benchCode = document.getElementById("benchSelect").value;
+  const benchObj = (mh.benchmarks && mh.benchmarks[benchCode]) || { name: "沪深300", closes: [] };
+  const benchData = (benchObj.closes || []).slice(startIdx, endIdx);
+  const validB = benchData.filter(x => x != null && isFinite(x));
+  const bMin = validB.length ? Math.floor(Math.min(...validB) * 0.985) : undefined;
+  const bMax = validB.length ? Math.ceil(Math.max(...validB) * 1.015) : undefined;
+
+  const showAmt = document.getElementById("chkAmtBar").checked;
+  const series = [];
+  const legend = [];
+
+  // 选中的市场指标（左轴）
+  METRIC_META.forEach(meta => {
+    if (!ACTIVE_METRICS.has(meta.key)) return;
+    const arr = (mh[meta.key] || []).slice(startIdx, endIdx);
+    legend.push(meta.title);
+    series.push({
+      name: meta.title,
+      type: "line",
+      yAxisIndex: 0,
+      data: arr,
+      showSymbol: METRIC_WIN === "1m",
+      symbolSize: 4,
+      smooth: false,
+      lineStyle: { width: 2, color: meta.color },
+      itemStyle: { color: meta.color }
+    });
+  });
+
+  // 基础指数（右轴）
+  legend.push(`${benchObj.name}(右轴)`);
+  series.push({
+    name: `${benchObj.name}(右轴)`,
+    type: "line",
+    yAxisIndex: 1,
+    data: benchData,
+    showSymbol: METRIC_WIN === "1m",
+    symbolSize: 4,
+    z: 6,
+    lineStyle: { width: 2.3, color: "#0f172a" },
+    itemStyle: { color: "#0f172a" }
+  });
+
+  // 可选叠加全A成交额背景柱（隐藏第3轴）
+  const yAxes = [
+    {
+      type: "value",
+      name: "指标(%)",
+      nameTextStyle: { fontSize: 11, color: "#64748b" },
+      splitLine: { lineStyle: { color: "#f1f5f9" } },
+      axisLabel: { fontSize: 11, color: "#64748b", formatter: "{value}%" }
+    },
+    {
+      type: "value",
+      name: benchObj.name,
+      nameTextStyle: { fontSize: 11, color: "#0f172a" },
+      min: bMin,
+      max: bMax,
+      splitLine: { show: false },
+      axisLabel: { fontSize: 11, color: "#0f172a" }
+    }
+  ];
+
+  if (showAmt && mh.total_amount_yi) {
+    const amtSlice = mh.total_amount_yi.slice(startIdx, endIdx);
+    const maxA = Math.max(...amtSlice.filter(x => x != null), 10000);
+    yAxes.push({ type: "value", show: false, min: 0, max: maxA * 3.2 });
+    legend.push("全A成交额(亿)");
+    series.push({
+      name: "全A成交额(亿)",
+      type: "bar",
+      yAxisIndex: 2,
+      data: amtSlice,
+      barMaxWidth: 10,
+      itemStyle: { color: "rgba(148,163,184,0.28)" },
+      z: 1
+    });
+  }
+
+  if (!metricChart) metricChart = echarts.init(document.getElementById("metricChart"));
+  metricChart.setOption({
+    tooltip: {
+      trigger: "axis",
+      formatter: ps => {
+        if (!ps || !ps.length) return "";
+        const idx = ps[0].dataIndex;
+        let html = `<strong>${fmtDate(rawDates[idx])}</strong><br/>`;
+        ps.forEach(p => {
+          const val = p.value == null ? "--" : (p.seriesName.includes("成交额") ? `${p.value}亿` : (p.seriesName.includes("右轴") ? p.value : `${p.value}%`));
+          html += `${p.marker} ${p.seriesName}：<b>${val}</b><br/>`;
+        });
+        return html;
+      }
+    },
+    legend: { data: legend, top: 0, textStyle: { fontSize: 11.5 } },
+    grid: { left: 48, right: 56, top: 32, bottom: 42 },
+    dataZoom: [{ type: "inside" }, { type: "slider", height: 16, bottom: 4 }],
+    xAxis: {
+      type: "category",
+      data: xDates,
+      axisLabel: {
+        fontSize: 11, color: "#64748b",
+        interval: METRIC_WIN === "1m" ? 1 : "auto"
+      },
+      splitLine: { show: METRIC_WIN === "1m", lineStyle: { color: "#f1f5f9" } }
+    },
+    yAxis: yAxes,
+    series
+  }, true);
+}
+
+/* =========================================================
+   2. 6 大宽基客观速览（无黑盒分数）
+   ========================================================= */
+function renderIndices(v) {
+  document.getElementById("idxStrip").innerHTML = (v.indices || []).map(i => {
+    const t = i.tech || {};
+    const active = SELECTED_CODE === i.ts_code ? "active" : "";
+    const pos = i.pos_1y_pct != null ? Math.max(0, Math.min(100, i.pos_1y_pct)) : null;
+    const dev60 = i.dev_ma60_pct != null ? `${i.dev_ma60_pct >= 0 ? "+" : ""}${i.dev_ma60_pct}%` : "--";
+    return `
+      <div class="idx-mini mono ${active}" onclick="selectCode('${i.ts_code}', true)">
+        <div class="im-top">
+          <span>${i.name}</span>
+          <span>${fmtChg(i.pct_chg)}</span>
+        </div>
+        <div class="im-mid">
+          <strong style="font-size:14px;color:var(--text);">${i.close ?? "--"}</strong>
+          <span style="font-size:11.5px;color:var(--muted);">PE ${i.pe_ttm ?? "--"}</span>
+        </div>
+        <div class="im-pos-wrap">
+          <div class="im-pos-lbl"><span>近1年位置</span><span>${pos != null ? pos + "%" : "--"}</span></div>
+          <div class="im-pos-track"><div class="im-pos-fill" style="width:${pos ?? 0}%"></div></div>
+        </div>
+        <div class="im-bot">
+          <span>距MA60 ${dev60}</span>
+          <span>${t.above_ma5 ? "MA5上" : "MA5下"} · 日${t.daily_macd_label || "--"}</span>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+/* =========================================================
+   3. 价格、均线与近 3 年历史分位带（极简默认 + 1月细粒度日频）
+   ========================================================= */
+function buildSelect(v) {
+  const sel = document.getElementById("targetSelect");
+  sel.innerHTML = [
+    `<optgroup label="6 大宽基">` +
+      (v.indices || []).map(i => `<option value="${i.ts_code}">${i.name}</option>`).join("") +
+    `</optgroup>`,
+    `<optgroup label="31 申万一级行业">` +
+      (v.sectors || []).map(s => `<option value="${s.ts_code}">${s.name}</option>`).join("") +
+    `</optgroup>`
+  ].join("");
+  sel.value = SELECTED_CODE;
+}
+
+function selectCode(code, scroll = false) {
+  SELECTED_CODE = code;
+  const sel = document.getElementById("targetSelect");
+  if (sel) sel.value = code;
+  renderIndices(getView());
+  renderBandChart();
+  if (scroll) document.getElementById("chartTitle").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function switchWin(w, el) {
+  WIN = w;
+  document.querySelectorAll("#winTabs .tab").forEach(b => b.classList.remove("active"));
+  if (el) el.classList.add("active");
+  renderBandChart();
+}
+
+function renderBandChart() {
+  const v = getView();
+  const viewObj = findObjIn(v, SELECTED_CODE) || v.indices[0];
+  // 1月/3月/6月/1年 强制使用日频精细序列（避免1月只有5个周点）；3年在周频模式下用周点更干净
+  const useWeeklyPts = (WIN === "3y" && FREQ === "weekly");
+  const dailyObj = findObjIn(DATA, viewObj.ts_code) || viewObj;
+  let rawHist = useWeeklyPts ? (viewObj.history || []) : (dailyObj.history || []);
+
+  if (!useWeeklyPts && FREQ === "weekly" && DATA.weekly_view && DATA.weekly_view.freeze_date) {
+    const fz = DATA.weekly_view.freeze_date;
+    rawHist = rawHist.filter(x => x.date <= fz);
+  }
+
+  const winCnt = useWeeklyPts
+    ? 156
+    : ({ "1m": 22, "3m": 65, "6m": 130, "1y": 250, "3y": 750 }[WIN] || 130);
+  const hist = rawHist.slice(-Math.min(winCnt, rawHist.length));
+
+  const bd = (viewObj.trade_zone && viewObj.trade_zone.bounds) || {};
+  document.getElementById("chartTitle").textContent = `${viewObj.name}指数 · 价格与近 3 年历史分位带`;
+
+  // 极简一行事实栏（只保留最核心 4 项）
+  const peVal = viewObj.pe_ttm ?? viewObj.pe ?? dailyObj.pe_ttm ?? dailyObj.pe;
+  const peTxt = peVal != null ? `PE ${peVal}` : "";
+  document.getElementById("factBar").innerHTML = `
+    <span><strong>${viewObj.name}</strong>${viewObj.etf && viewObj.etf.code ? ` · ETF ${viewObj.etf.code}` : ""}</span>
+    <span>收盘 <strong>${viewObj.close ?? "--"}</strong> (${fmtChg(viewObj.pct_chg)})</span>
+    <span>偏低带 <strong style="color:#059669;">${bd.buy_lower != null ? Math.round(bd.buy_lower) : "--"}~${bd.buy_upper != null ? Math.round(bd.buy_upper) : "--"}</strong></span>
+    <span>偏高带 <strong style="color:#dc2626;">${bd.sell_lower != null ? Math.round(bd.sell_lower) : "--"}~${bd.sell_upper != null ? Math.round(bd.sell_upper) : "--"}</strong></span>
+    ${peTxt ? `<span>${peTxt}</span>` : ""}
+    <span style="margin-left:auto;font-size:11px;color:var(--muted);">当前粒度：${useWeeklyPts ? "周线" : `日线（${hist.length}个交易日）`}</span>
+  `;
+
+  const isFine = (WIN === "1m" || WIN === "3m");
+  const dates = hist.map(x => isFine ? fmtShortDate(x.date) : fmtDate(x.date));
+  const closes = hist.map(x => x.close);
+  const bl = hist.map(x => x.bl);
+  const bSpan = hist.map(x => (x.bl != null && x.bu != null) ? +(x.bu - x.bl).toFixed(2) : null);
+  const sl = hist.map(x => x.sl);
+  const sSpan = hist.map(x => (x.sl != null && x.su != null) ? +(x.su - x.sl).toFixed(2) : null);
+
+  const showMa5 = document.getElementById("chkMa5").checked;
+  const showMa13 = document.getElementById("chkMa13").checked;
+  const showMa60 = document.getElementById("chkMa60").checked;
+  const showMid = document.getElementById("chkMid").checked;
+
+  const allVals = [...closes, ...bl, ...hist.map(x => x.bu), ...sl, ...hist.map(x => x.su)].filter(x => x != null && isFinite(x));
+  const yMin = allVals.length ? Math.floor(Math.min(...allVals) * 0.97) : undefined;
+  const yMax = allVals.length ? Math.ceil(Math.max(...allVals) * 1.03) : undefined;
+
+  const legend = [`${viewObj.name}指数`, "偏低带(8~28%)", "偏高带(76~95%)"];
+  const series = [
+    { name: "_bl", type: "line", stack: "b", data: bl, showSymbol: false, lineStyle: { width: 0 }, silent: true },
+    { name: "偏低带(8~28%)", type: "line", stack: "b", data: bSpan, showSymbol: false, lineStyle: { width: 1, color: "rgba(5,150,105,0.38)", type: "dashed" }, areaStyle: { color: "rgba(16,185,129,0.14)" }, itemStyle: { color: "#10b981" } },
+    { name: "_sl", type: "line", stack: "s", data: sl, showSymbol: false, lineStyle: { width: 0 }, silent: true },
+    { name: "偏高带(76~95%)", type: "line", stack: "s", data: sSpan, showSymbol: false, lineStyle: { width: 1, color: "rgba(220,38,38,0.38)", type: "dashed" }, areaStyle: { color: "rgba(239,68,68,0.13)" }, itemStyle: { color: "#ef4444" } },
+    {
+      name: `${viewObj.name}指数`, type: "line", data: closes,
+      showSymbol: WIN === "1m", symbolSize: 5, z: 5,
+      lineStyle: { width: 2.3, color: "#0f172a" }, itemStyle: { color: "#0f172a" }
+    }
+  ];
+
+  if (showMid)  { legend.push("MA120中枢"); series.push({ name: "MA120中枢", type: "line", data: hist.map(x => x.mid), showSymbol: false, lineStyle: { width: 1.2, color: "#94a3b8", type: "dotted" } }); }
+  if (showMa5)  { legend.push("MA5");  series.push({ name: "MA5",  type: "line", data: hist.map(x => x.ma5),  showSymbol: false, lineStyle: { width: 1.3, color: "#f59e0b" } }); }
+  if (showMa13) { legend.push("MA13"); series.push({ name: "MA13", type: "line", data: hist.map(x => x.ma13), showSymbol: false, lineStyle: { width: 1.3, color: "#8b5cf6" } }); }
+  if (showMa60) { legend.push("MA60"); series.push({ name: "MA60", type: "line", data: hist.map(x => x.ma60), showSymbol: false, lineStyle: { width: 1.3, color: "#0284c7", type: "dashed" } }); }
+
+  if (!mainChart) mainChart = echarts.init(document.getElementById("mainChart"));
+  mainChart.setOption({
+    tooltip: {
+      trigger: "axis",
+      formatter: ps => {
+        if (!ps || !ps.length) return "";
+        const pt = hist[ps[0].dataIndex];
+        if (!pt) return "";
+        const pctStr = pt.pct != null ? ` (${pt.pct >= 0 ? "+" : ""}${pt.pct}%)` : "";
+        let lines = [
+          `<strong>${fmtDate(pt.date)}</strong>`,
+          `收盘：<b>${pt.close ?? "--"}</b>${pctStr}`,
+          `<span style="color:#059669;">偏低带：${pt.bl ?? "--"} ~ ${pt.bu ?? "--"}</span>`,
+          `<span style="color:#dc2626;">偏高带：${pt.sl ?? "--"} ~ ${pt.su ?? "--"}</span>`
+        ];
+        if (showMa5 || showMa13 || showMa60 || showMid) {
+          lines.push(`MA5：${pt.ma5 ?? "--"} ｜ MA13：${pt.ma13 ?? "--"} ｜ MA60：${pt.ma60 ?? "--"}`);
+        }
+        return lines.join("<br/>");
+      }
+    },
+    legend: { data: legend, top: 0, textStyle: { fontSize: 11.5 } },
+    grid: { left: 52, right: 20, top: 32, bottom: 44 },
+    dataZoom: [{ type: "inside" }, { type: "slider", height: 18, bottom: 4 }],
+    xAxis: {
+      type: "category",
+      data: dates,
+      axisLabel: {
+        fontSize: 11,
+        color: "#64748b",
+        interval: WIN === "1m" ? 1 : (WIN === "3m" ? 4 : "auto")
+      },
+      splitLine: {
+        show: isFine,
+        lineStyle: { color: "#f1f5f9" }
+      }
+    },
+    yAxis: {
+      type: "value", min: yMin, max: yMax,
+      splitLine: { lineStyle: { color: "#f1f5f9" } },
+      axisLabel: { fontSize: 11, color: "#64748b" }
+    },
+    series
+  }, true);
+}
+
+/* =========================================================
+   4. 31 行业位置与拥挤度 · 可拖动时间轴与板块移动轨迹
+   ========================================================= */
+function stopPlay() {
+  if (PLAY_TIMER) { clearInterval(PLAY_TIMER); PLAY_TIMER = null; }
+  const btn = document.getElementById("btnPlay");
+  if (btn) btn.textContent = "▶ 播放";
+}
+
+function togglePlay() {
+  if (PLAY_TIMER) { stopPlay(); return; }
+  if (MOTION_DATES.length <= 1) return;
+  if (MOTION_IDX >= MOTION_DATES.length - 1) MOTION_IDX = 0;
+  document.getElementById("btnPlay").textContent = "⏸ 暂停";
+  PLAY_TIMER = setInterval(() => {
+    if (MOTION_IDX >= MOTION_DATES.length - 1) { stopPlay(); return; }
+    MOTION_IDX++;
+    document.getElementById("motionSlider").value = MOTION_IDX;
+    renderMotionChart();
+  }, 220);
+}
+
+function stepMotion(delta) {
+  stopPlay();
+  if (!MOTION_DATES.length) return;
+  MOTION_IDX = Math.max(0, Math.min(MOTION_DATES.length - 1, MOTION_IDX + delta));
+  document.getElementById("motionSlider").value = MOTION_IDX;
+  renderMotionChart();
+}
+
+function onSliderInput(val) {
+  stopPlay();
+  MOTION_IDX = Number(val);
+  renderMotionChart();
+}
+
+function switchMotionRange(rangeKey, el) {
+  stopPlay();
+  MOTION_RANGE = rangeKey;
+  document.querySelectorAll("#motionRangeTabs .tab").forEach(b => b.classList.remove("active"));
+  if (el) el.classList.add("active");
+  initMotionData(true);
+}
+
+function initMotionData(resetToEnd = true) {
+  const sm = DATA.sector_motion;
+  if (!sm) return;
+  const isDaily = MOTION_RANGE.startsWith("d");
+  const count = Number(MOTION_RANGE.slice(1));
+  const src = isDaily ? sm.daily : sm.weekly;
+
+  let dates = src.dates.slice();
+  let frames = src.frames.slice();
+
+  if (FREQ === "weekly" && DATA.weekly_view && DATA.weekly_view.freeze_date) {
+    const fz = DATA.weekly_view.freeze_date;
+    while (dates.length && dates[dates.length - 1] > fz) {
+      dates.pop();
+      frames.pop();
+    }
+  }
+
+  const cut = Math.max(0, dates.length - count);
+  MOTION_DATES = dates.slice(cut);
+  MOTION_FRAMES = frames.slice(cut);
+
+  const slider = document.getElementById("motionSlider");
+  slider.min = 0;
+  slider.max = Math.max(0, MOTION_DATES.length - 1);
+  if (resetToEnd || MOTION_IDX >= MOTION_DATES.length) {
+    MOTION_IDX = Math.max(0, MOTION_DATES.length - 1);
+  }
+  slider.value = MOTION_IDX;
+
+  renderPinBar();
+  renderMotionChart();
+}
+
+function togglePinSector(sIdx) {
+  if (PINNED_SECTORS.has(sIdx)) PINNED_SECTORS.delete(sIdx);
+  else PINNED_SECTORS.add(sIdx);
+  renderPinBar();
+  renderMotionChart();
+}
+
+function clearPins() {
+  PINNED_SECTORS.clear();
+  renderPinBar();
+  renderMotionChart();
+}
+
+function renderPinBar() {
+  const bar = document.getElementById("pinBar");
+  const sm = DATA && DATA.sector_motion;
+  if (!sm || PINNED_SECTORS.size === 0) {
+    bar.innerHTML = `<span>提示：点击任意行业圆点可锁定显示其移动轨迹（可多选对比）</span>`;
+    return;
+  }
+  const chips = Array.from(PINNED_SECTORS).map(idx => {
+    const sec = sm.sectors[idx];
+    return `<span class="pin-chip">${sec.name}
+      <button title="切入上方价格图" onclick="selectCode('${sec.ts_code}', true)">↗看图</button>
+      <button title="取消锁定" onclick="togglePinSector(${idx})">×</button>
+    </span>`;
+  }).join("");
+  bar.innerHTML = `<span>已追踪轨迹：</span>${chips}<button class="link-btn" onclick="clearPins()">清空</button>`;
+}
+
+function renderMotionChart() {
+  const sm = DATA && DATA.sector_motion;
+  if (!sm || !MOTION_FRAMES.length) return;
+  if (!quadChart) quadChart = echarts.init(document.getElementById("quadChart"));
+
+  const frame = MOTION_FRAMES[MOTION_IDX] || [];
+  const curDate = MOTION_DATES[MOTION_IDX] || "";
+  document.getElementById("motionDate").textContent = fmtDate(curDate);
+  document.getElementById("motionCounter").textContent = `${MOTION_IDX + 1} / ${MOTION_DATES.length}`;
+
+  const showAllTrails = document.getElementById("chkAllTrails").checked;
+  const hasPins = PINNED_SECTORS.size > 0;
+  const trailLen = MOTION_RANGE.startsWith("d") ? 20 : 12; // 轨迹回溯长度
+  const tStart = Math.max(0, MOTION_IDX - trailLen);
+
+  const series = [];
+
+  // 1. 绘制移动轨迹线（已锁定行业，或勾选显示全部轨迹）
+  const trailIndices = showAllTrails
+    ? sm.sectors.map((_, i) => i)
+    : Array.from(PINNED_SECTORS);
+
+  trailIndices.forEach(sIdx => {
+    const sec = sm.sectors[sIdx];
+    const path = [];
+    for (let k = tStart; k <= MOTION_IDX; k++) {
+      const pt = MOTION_FRAMES[k][sIdx];
+      if (pt && pt[0] != null && pt[1] != null) path.push([pt[0], pt[1]]);
+    }
+    if (path.length < 2) return;
+    const isPinned = PINNED_SECTORS.has(sIdx);
+    const curPt = frame[sIdx];
+    const chg = curPt ? curPt[2] : 0;
+    const lineCol = isPinned ? "#0f172a" : (chg != null && chg >= 0 ? "rgba(220,38,38,0.32)" : "rgba(5,150,105,0.32)");
+    series.push({
+      name: `${sec.name}_trail`,
+      type: "line",
+      data: path,
+      showSymbol: true,
+      symbol: "circle",
+      symbolSize: (val, params) => (params.dataIndex === 0 ? 5 : 2),
+      silent: true,
+      animation: false,
+      z: isPinned ? 4 : 1,
+      lineStyle: { width: isPinned ? 2.2 : 1.2, color: lineCol, type: isPinned ? "solid" : "dashed" },
+      itemStyle: { color: lineCol }
+    });
+  });
+
+  // 2. 当前时间帧的 31 个行业散点
+  const pts = [];
+  sm.sectors.forEach((sec, sIdx) => {
+    const pt = frame[sIdx];
+    if (!pt || pt[0] == null || pt[1] == null) return;
+    const [xv, yv, chg, cl] = pt;
+    const isPinned = PINNED_SECTORS.has(sIdx);
+    const faded = hasPins && !isPinned;
+    const col = chg == null ? "#64748b" : (chg >= 0 ? "#dc2626" : "#059669");
+    pts.push({
+      name: sec.name,
+      value: [xv, yv, chg, cl, sIdx, sec.ts_code],
+      symbolSize: isPinned ? 18 : 12,
+      itemStyle: {
+        color: col,
+        opacity: faded ? 0.28 : 0.92,
+        borderColor: isPinned ? "#0f172a" : "#ffffff",
+        borderWidth: isPinned ? 2.4 : 1
+      },
+      label: {
+        show: true,
+        formatter: "{b}",
+        position: "top",
+        fontSize: isPinned ? 12 : 11,
+        fontWeight: isPinned ? "bold" : "normal",
+        color: faded ? "#94a3b8" : "#1e293b"
+      }
+    });
+  });
+
+  series.push({
+    name: "行业分布",
+    type: "scatter",
+    data: pts,
+    z: 6,
+    animationDurationUpdate: 160,
+    markLine: {
+      silent: true, symbol: "none",
+      lineStyle: { type: "dashed", color: "#cbd5e1" },
+      data: [{ xAxis: 50 }, { yAxis: 50 }]
+    }
+  });
+
+  quadChart.setOption({
+    animation: true,
+    animationDuration: 150,
+    tooltip: {
+      formatter: p => {
+        if (!p.value || p.value.length < 5) return "";
+        const [xv, yv, chg, cl, sIdx] = p.value;
+        const sec = sm.sectors[sIdx];
+        const chgLbl = MOTION_RANGE.startsWith("d") ? "近5日涨跌" : "周涨跌";
+        const chgTxt = chg == null ? "--" : `${chg >= 0 ? "+" : ""}${chg}%`;
+        // 计算与轨迹起点的位移变化
+        const startPt = MOTION_FRAMES[tStart] && MOTION_FRAMES[tStart][sIdx];
+        let moveTxt = "";
+        if (startPt && startPt[0] != null && startPt[1] != null && tStart < MOTION_IDX) {
+          const dx = (xv - startPt[0]).toFixed(1);
+          const dy = (yv - startPt[1]).toFixed(1);
+          moveTxt = `<br/>相对 ${fmtShortDate(MOTION_DATES[tStart])}：位置 ${dx >= 0 ? "+" : ""}${dx} ｜ 拥挤度 ${dy >= 0 ? "+" : ""}${dy}`;
+        }
+        return `<strong>${sec.name}</strong>（${fmtDate(curDate)}）<br/>`
+          + `指数：${cl ?? "--"} ｜ ${chgLbl}：<b>${chgTxt}</b><br/>`
+          + `估值与价格位置：<b>${xv}</b> ｜ 成交拥挤度：<b>${yv}</b>`
+          + moveTxt
+          + `<br/><span style="font-size:11px;color:#64748b;">点击圆点可锁定/取消轨迹</span>`;
+      }
+    },
+    graphic: [
+      { type: "text", left: 56, bottom: 52, style: { text: "低位 · 低拥挤", fill: "#64748b", font: "600 11px sans-serif" } },
+      { type: "text", left: 56, top: 24, style: { text: "低位 · 高拥挤", fill: "#64748b", font: "600 11px sans-serif" } },
+      { type: "text", right: 28, bottom: 52, style: { text: "高位 · 低拥挤", fill: "#64748b", font: "600 11px sans-serif", textAlign: "right" } },
+      { type: "text", right: 28, top: 24, style: { text: "高位 · 高拥挤", fill: "#64748b", font: "600 11px sans-serif", textAlign: "right" } }
+    ],
+    grid: { left: 48, right: 22, top: 20, bottom: 42 },
+    xAxis: { name: "估值与价格位置（0→100）", nameLocation: "middle", nameGap: 25, min: 0, max: 100, splitLine: { lineStyle: { color: "#f1f5f9" } } },
+    yAxis: { name: "成交拥挤度（0→100）", min: 0, max: 100, splitLine: { lineStyle: { color: "#f1f5f9" } } },
+    series
+  }, true);
+
+  quadChart.off("click");
+  quadChart.on("click", p => {
+    if (p.seriesType === "scatter" && p.value && p.value[4] != null) {
+      togglePinSector(p.value[4]);
+    }
+  });
+}
+
+/* =========================================================
+   5. 折叠 31 行业纯客观数据表
+   ========================================================= */
+function setTableFilter(f) {
+  TABLE_FILTER = f;
+  ["fAll", "fMa5", "fLowPos"].forEach(id => document.getElementById(id).classList.remove("active"));
+  document.getElementById(f === "all" ? "fAll" : (f === "ma5" ? "fMa5" : "fLowPos")).classList.add("active");
+  renderTable(getView());
+}
+
+function sortTable(k) {
+  if (SORT_KEY === k) SORT_ASC = !SORT_ASC;
+  else { SORT_KEY = k; SORT_ASC = (k === "v" || k === "name" || k === "pe"); }
+  renderTable(getView());
+}
+
+function renderTable(v) {
+  let list = (v.sectors || []).slice();
+  if (TABLE_FILTER === "ma5") list = list.filter(s => s.tech && s.tech.above_ma5);
+  else if (TABLE_FILTER === "low") list = list.filter(s => s.dims && s.dims.V != null && s.dims.V < 35);
+
+  const dailySecMap = Object.fromEntries((DATA.sectors || []).map(x => [x.ts_code, x]));
+  const getPe = s => s.pe ?? (dailySecMap[s.ts_code] && dailySecMap[s.ts_code].pe) ?? null;
+  const getPb = s => s.pb ?? (dailySecMap[s.ts_code] && dailySecMap[s.ts_code].pb) ?? null;
+
+  const getVal = s => {
+    if (SORT_KEY === "name") return s.name;
+    if (SORT_KEY === "close") return s.pct_chg ?? -999;
+    if (SORT_KEY === "pe") return getPe(s) ?? 9999;
+    if (SORT_KEY === "v") return (s.dims && s.dims.V) ?? 999;
+    if (SORT_KEY === "q") return (s.dims && s.dims.Q) ?? -1;
+    if (SORT_KEY === "ma5") return (s.tech && s.tech.above_ma5) ? 1 : 0;
+    return 0;
+  };
+  list.sort((a, b) => {
+    const va = getVal(a), vb = getVal(b);
+    if (typeof va === "string") return SORT_ASC ? va.localeCompare(vb, "zh") : vb.localeCompare(va, "zh");
+    return SORT_ASC ? (va - vb) : (vb - va);
+  });
+
+  document.getElementById("sectorTbody").innerHTML = list.map(s => {
+    const t = s.tech || {};
+    const lv = s.levels || {};
+    const pe = getPe(s);
+    const pb = getPb(s);
+    return `
+      <tr class="row-click" onclick="selectCode('${s.ts_code}', true)">
+        <td><strong>${s.name}</strong>${s.etf && s.etf.code ? ` <span class="pill">${s.etf.code}</span>` : ""}</td>
+        <td>${s.close ?? "--"} &nbsp;${fmtChg(s.pct_chg)}</td>
+        <td>${pe ?? "--"} / ${pb ?? "--"}</td>
+        <td>${s.dims && s.dims.V != null ? s.dims.V.toFixed(0) : "--"}</td>
+        <td>${s.dims && s.dims.Q != null ? s.dims.Q.toFixed(0) : "--"}</td>
+        <td><span class="pill ${t.above_ma5 ? 'pill-up' : 'pill-dn'}">${t.above_ma5 ? "MA5上" : "MA5下"}</span> <span style="font-size:11px;color:var(--muted);">${t.ma5_gt_ma13 ? "5>13" : "5<13"}</span></td>
+        <td>${t.daily_macd_label || "--"} / ${(t.weekly_macd_label || "--").replace("(本周暂态)","")}</td>
+        <td>${lv.support ? `${lv.support.toFixed(0)}(${lv.dist_support_pct}%)` : "--"} / ${lv.resistance ? `${lv.resistance.toFixed(0)}(+${lv.dist_resist_pct}%)` : "--"}</td>
+      </tr>`;
+  }).join("");
+}
+
+window.addEventListener("resize", () => {
+  if (metricChart) metricChart.resize();
+  if (mainChart) mainChart.resize();
+  if (quadChart) quadChart.resize();
+});
+
+loadData(false);
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+.env
+*.db
+*.db.gz
+*.sqlite
+*.sqlite3
+__pycache__/
+*.pyc
+.venv/
+venv/
+data/
+dist/
+docs/
+logs/
+.DS_Store

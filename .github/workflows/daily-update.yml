@@ -1,0 +1,84 @@
+name: Daily Market Sync & Deploy Pages
+
+on:
+  schedule:
+    # 每个工作日（周一至周五）北京时间 17:30（UTC 09:30）自动增量同步并更新页面
+    - cron: "30 9 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-deploy"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download cached market.db from Release data-latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p data
+          if gh release download data-latest -p "market.db.gz" -D data --clobber; then
+            gunzip -f data/market.db.gz
+            ls -lh data/market.db
+          else
+            echo "未找到 Release data-latest 中的历史库，将全量初始化"
+          fi
+
+      - name: Incremental sync from Tushare
+        env:
+          TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
+        run: |
+          python3 src/sync.py --breadth-days 260
+
+      - name: Compute indicators and build public static bundle
+        run: |
+          python3 src/engine.py
+          python3 scripts/build_public.py
+          ls -lh dist/
+
+      - name: Persist updated market.db.gz to Release data-latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gzip -k -f data/market.db
+          if ! gh release view data-latest >/dev/null 2>&1; then
+            gh release create data-latest data/market.db.gz \
+              --title "Market DB Latest Snapshot" \
+              --notes "Automated rolling SQLite cache for GitHub Actions daily incremental sync."
+          else
+            gh release upload data-latest data/market.db.gz --clobber
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
